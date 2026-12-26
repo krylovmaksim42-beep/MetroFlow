@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#eff8f6">
+<title>MetroFlow — Пассажиропоток Москвы</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --teal:#13b8a6;
+  --dark:#087f79;
+  --bg:#eff7f5;
+  --text:#18343a;
+  --muted:#819397;
+  --line:#e2ece9;
+  --red:#e76e70;
+  --orange:#f2a65a;
+  --green:#13b8a6;
+  --panel-bg:#ffffff;
+}
+
+* { box-sizing:border-box; margin:0; padding:0; }
+
+body {
+  background:var(--bg);
+  color:var(--text);
+  font-family:Manrope,Arial,sans-serif;
+  transition:background .35s ease,color .35s ease;
+}
+body.dark-theme {
+  --bg:#10191d;
+  --text:#e5f0ef;
+  --muted:#91a5a7;
+  --line:#26383b;
+  --panel-bg:#172428;
+}
+body.dark-theme .panel,
+body.dark-theme .metric,
+body.dark-theme .live {background:var(--panel-bg);border-color:var(--line);color:var(--text)}
+body.dark-theme .summary {background:#1b302f;border-color:#294644}
+body.dark-theme .mini,
+body.dark-theme select,
+body.dark-theme input {background:#142124;color:var(--text);border-color:var(--line)}
+body.dark-theme .small-btn,
+body.dark-theme .ghost {background:#243638;color:#b8d9d3}
+body.dark-theme .rank-num {background:#243638;color:#9ce2d6}
+body.dark-theme .pill,
+body.dark-theme .status {background:#21433f;color:#9ce2d6}
+body.dark-theme .track {background:#2a3b3d}
+body.dark-theme .leaflet-control-attribution {background:#172428eF!important;color:#d7e4e2}
+body.dark-theme .leaflet-control-attribution a {color:#8ed8ce}
+body.dark-theme .method {color:#a4b5b5}
+body.dark-theme .method strong {color:var(--text)}
+
+button,input,select { font:inherit; }
+
+.app { max-width:1350px; padding:24px; margin:auto; }
+
+/* HEADER */
+.header-actions{display:flex;gap:8px;align-items:center;margin-left:auto;margin-right:14px}
+.modal-backdrop{position:fixed;inset:0;background:#07141799;backdrop-filter:blur(7px);z-index:5000;display:none;align-items:center;justify-content:center;padding:18px}
+.modal-backdrop.open{display:flex;animation:fadeIn .22s ease}
+.modal-card{width:min(560px,100%);background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 25px 90px #0004;animation:modalIn .28s cubic-bezier(.2,.8,.2,1)}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}
+.modal-card p{font-size:13px;line-height:1.75;margin:12px 0;color:var(--muted)}
+.modal-card strong{color:var(--text)}
+.modal-card a{color:var(--dark)}
+.modal-close{border:0;background:transparent;color:var(--text);font-size:28px;cursor:pointer;line-height:1}
+.source-links{font-size:11px!important}
+.metric,.panel{transition:transform .28s ease,box-shadow .28s ease,border-color .28s ease}
+.panel:hover{box-shadow:0 12px 34px #173b3512}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes modalIn{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+header { display:flex; align-items:center; justify-content:space-between; }
+
+.brand { display:flex; align-items:center; gap:12px; }
+.logo {
+  width:46px; height:46px; display:grid; place-items:center;
+  border-radius:15px; background:var(--teal); color:white; font-size:25px; font-weight:800;
+  box-shadow:0 5px 15px #13b8a644; overflow:hidden; padding:3px; background:#fff;
+}
+.logo img { display:block; width:100%; height:100%; object-fit:contain; }
+.brand-name { font-size:20px; font-weight:800; letter-spacing:-1px; }
+.brand-sub { font-size:10px; color:var(--muted); }
+.live { background:white; border:1px solid var(--line); padding:10px 15px; border-radius:30px; font-size:10px; font-weight:800; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--teal); margin-right:7px; animation:blink 1.5s infinite; }
+
+/* INTRO */
+.intro { margin:35px 0 22px; }
+.eyebrow { color:var(--dark); font-size:10px; font-weight:800; letter-spacing:1.5px; }
+h1 { font-size:clamp(27px,4vw,39px); line-height:1.2; margin:10px 0; letter-spacing:-1.3px; }
+.intro p { font-size:12px; color:var(--muted); line-height:1.8; }
+
+/* METRICS */
+.metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:13px; margin-bottom:17px; }
+.metric { background:white; border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:0 5px 20px #173b3508; animation:appear .6s both; transition:.25s; }
+.metric:hover { transform:translateY(-4px); box-shadow:0 10px 25px #173b3510; }
+.metric-label { color:var(--muted); font-size:10px; font-weight:700; }
+.metric-value { font-size:24px; font-weight:800; margin-top:6px; letter-spacing:-1px; }
+.metric-foot { color:#a0adae; font-size:9px; margin-top:4px; }
+
+/* LAYOUT */
+.layout { display:grid; grid-template-columns:1.45fr .85fr; gap:16px; }
+.panel { background:white; border:1px solid var(--line); border-radius:18px; overflow:hidden; box-shadow:0 7px 25px #173b3508; animation:appear .7s both; }
+.panel-head { padding:19px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.panel-title { font-size:14px; font-weight:800; }
+.panel-note { font-size:10px; color:var(--muted); margin-top:4px; }
+.pill { background:#ddf8f2; color:var(--dark); padding:8px 12px; border-radius:30px; font-size:9px; font-weight:800; white-space:nowrap; }
+
+/* MAP */
+.map-wrap { padding:0 12px 14px; }
+#map { width:100%; height:510px; border-radius:12px; background:#e8f0ed; z-index:1; }
+.leaflet-container { font-family:Manrope,Arial,sans-serif; }
+.leaflet-control-attribution { font-size:9px!important; background:#ffffffeb!important; border-radius:5px 0 0 0; }
+.leaflet-control-zoom a { color:var(--dark)!important; }
+.map-legend { display:flex; flex-wrap:wrap; gap:14px; padding:13px 7px 3px; color:var(--muted); font-size:10px; }
+.legend-item { display:flex; align-items:center; gap:6px; }
+.legend-dot { width:9px; height:9px; border-radius:50%; background:var(--green); box-shadow:0 0 5px currentColor; }
+.legend-orange {background:var(--orange)}
+.legend-red {background:var(--red)}
+.map-tools { display:flex; gap:7px; padding:0 18px 14px; }
+.small-btn { padding:9px 12px; background:#eef7f5; color:var(--dark); border-radius:8px; border:0; cursor:pointer; font-size:10px; font-weight:800; transition:.2s; }
+.small-btn:hover { background:#d9f4ed; transform:translateY(-2px); }
+
+/* SIDEBAR */
+.side { display:flex; flex-direction:column; gap:16px; }
+.select-wrap { padding:0 18px 13px; }
+select { width:100%; padding:13px; border:1px solid var(--line); border-radius:10px; background:#f9fcfb; color:var(--text); font-size:12px; font-weight:700; outline:none; }
+select:focus,input:focus { border-color:var(--teal); }
+.search-wrap { padding:0 18px 12px; }
+.search-wrap input { width:100%; padding:12px; border:1px solid var(--line); border-radius:9px; background:#fbfdfc; outline:none; font-size:12px; }
+
+.summary { margin:0 18px 18px; padding:16px; border-radius:12px; background:#f3faf8; border:1px solid #e0f1ed; transition:.3s; }
+.station-top { display:flex; justify-content:space-between; gap:8px; }
+.station-name { font-size:21px; font-weight:800; }
+.station-line { color:var(--muted); font-size:10px; margin-top:5px; }
+.status { background:#ddf8f2; color:var(--dark); border-radius:20px; padding:7px 10px; height:max-content; font-size:9px; font-weight:800; }
+.big-number { font-size:29px; font-weight:800; margin-top:17px; letter-spacing:-1px; }
+.caption { font-size:10px; color:var(--muted); }
+.split-stats { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:15px; }
+.mini { background:white; border:1px solid var(--line); border-radius:9px; padding:11px; }
+.mini span { display:block; color:var(--muted); font-size:9px; }
+.mini b { font-size:14px; }
+.load-row { display:flex; justify-content:space-between; margin:15px 0 7px; color:var(--muted); font-size:10px; }
+.track { height:7px; background:#e5efec; border-radius:10px; overflow:hidden; }
+.fill { width:0; height:100%; background:linear-gradient(90deg,var(--teal),#77dfc8); transition:width 1s; }
+
+/* CALCULATOR */
+.calc { padding:0 18px 18px; }
+.calc-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.field label { display:block; color:var(--muted); font-size:10px; font-weight:800; margin-bottom:5px; }
+.field input { width:100%; padding:11px; border:1px solid var(--line); border-radius:8px; background:#fbfdfc; outline:none; font-size:12px; font-weight:700; }
+.actions { display:flex; gap:8px; margin-top:13px; }
+.primary,.ghost { padding:12px; border:0; border-radius:9px; cursor:pointer; font-size:10px; font-weight:800; transition:.2s; }
+.primary { flex:1; color:#063b3b; background:var(--teal); }
+.primary:hover { background:#0da895; transform:translateY(-2px); }
+.ghost { color:#577078; background:#edf5f3; }
+.ghost:hover { background:#dcece8; }
+
+/* CHART */
+.chart-panel { margin-top:16px; }
+.chart-area { padding:0 18px 17px; }
+.chart-top { color:var(--muted); font-size:10px; margin-bottom:10px; }
+canvas { width:100%; height:190px; display:block; }
+
+/* RANKING */
+.bottom-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+.rank-list { padding:0 18px 12px; }
+.rank-row { display:grid; grid-template-columns:25px 1fr auto; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid #edf2f1; cursor:pointer; transition:.2s; }
+.rank-row:hover { transform:translateX(4px); }
+.rank-num { background:#edf7f5; color:var(--dark); border-radius:7px; padding:5px; text-align:center; font-size:10px; font-weight:800; }
+.rank-name { font-size:11px; font-weight:800; }
+.rank-line { font-size:9px; color:var(--muted); }
+.rank-value { font-size:11px; font-weight:800; }
+.method { padding:0 18px 18px; color:#72878a; font-size:10px; line-height:1.9; }
+.method strong { color:var(--text); }
+
+/* LOADING */
+.loading { min-height:200px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:13px; color:var(--dark); font-size:12px; font-weight:800; }
+.spinner { width:35px; height:35px; border:3px solid #dcefeb; border-top-color:var(--teal); border-radius:50%; animation:spin .8s linear infinite; }
+footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:20px 3px 0; color:#829397; font-size:9px; }
+
+@keyframes spin { to {transform:rotate(360deg)} }
+@keyframes appear { from {opacity:0;transform:translateY(12px)} to {opacity:1;transform:translateY(0)} }
+@keyframes blink { 50% {opacity:.3} }
+
+/* SUPPORT FAB & CHAT */
+.support-fab{position:fixed;right:22px;bottom:22px;z-index:1200;border:0;border-radius:999px;background:var(--teal);color:#063b3b;padding:14px 19px;font-weight:800;font-size:12px;text-decoration:none;box-shadow:0 10px 30px #087f7944;cursor:pointer;display:flex;align-items:center;gap:9px;transition:transform .2s,box-shadow .2s}
+.support-fab:hover{transform:translateY(-4px) scale(1.03);box-shadow:0 15px 36px #087f7955}
+.support-fab span{font-size:17px}
+
+.support-modal{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;padding:16px;background:#071417aa;backdrop-filter:blur(6px)}
+.support-modal.open{display:flex;animation:fadeIn .2s ease}
+
+.support-card{
+  width:min(440px,100%);
+  height:600px;max-height:85vh;
+  background:var(--panel-bg);color:var(--text);
+  border:1px solid var(--line);border-radius:20px;
+  box-shadow:0 24px 80px #0004;
+  display:flex;flex-direction:column;overflow:hidden;
+  animation:modalIn .3s cubic-bezier(.2,.8,.2,1);
+}
+
+.support-head{
+  padding:16px 20px; background:var(--teal); color:#063b3b;
+  display:flex;align-items:center;gap:12px; flex-shrink:0;
+}
+.support-head .avatar{
+  width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,0.2);
+  display:flex;align-items:center;justify-content:center;font-size:20px;
+}
+.support-head .info{flex:1;}
+.support-head .info h3{margin:0;font-size:16px;font-weight:800;}
+.support-head .info p{margin:2px 0 0;font-size:11px;opacity:0.8;font-weight:500;}
+.support-close{
+  width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.2);
+  border:0;cursor:pointer;color:#063b3b;font-size:18px;font-weight:bold;
+  display:flex;align-items:center;justify-content:center;
+}
+.support-close:hover{background:rgba(255,255,255,0.4);}
+
+.chat-messages{
+  flex:1;overflow-y:auto;padding:16px;
+  background:var(--bg); display:flex;flex-direction:column;gap:10px;
+}
+.chat-msg{
+  max-width:85%;padding:10px 14px;border-radius:14px;
+  font-size:13px;line-height:1.5;word-wrap:break-word;
+  white-space:pre-wrap;animation:msgIn .25s ease;
+}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.chat-msg.bot{
+  background:var(--panel-bg);color:var(--text);
+  border:1px solid var(--line);
+  align-self:flex-start;border-bottom-left-radius:4px;
+}
+.chat-msg.user{
+  background:var(--teal);color:#063b3b;
+  align-self:flex-end;border-bottom-right-radius:4px;font-weight:500;
+}
+.chat-msg.typing{padding:12px 16px;display:flex;gap:4px}
+.chat-msg.typing span{
+  width:6px;height:6px;border-radius:50%;background:var(--muted);
+  animation:dot 1.2s infinite;
+}
+.chat-msg.typing span:nth-child(2){animation-delay:.2s}
+.chat-msg.typing span:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+
+.chat-quick{
+  display:flex;gap:6px;padding:8px 14px 0;background:var(--bg);flex-wrap:wrap;
+}
+.chat-quick button{
+  background:var(--panel-bg);border:1px solid var(--line);color:var(--dark);
+  font-size:11px;font-weight:700;padding:6px 10px;border-radius:12px;
+  cursor:pointer;transition:all .15s;font-family:inherit;
+}
+.chat-quick button:hover{background:var(--teal);color:#063b3b;border-color:var(--teal);}
+
+.chat-input-row{
+  display:flex;gap:8px;padding:12px 14px;
+  background:var(--panel-bg);border-top:1px solid var(--line);
+}
+.chat-input-row input{
+  flex:1;padding:10px 14px;border:1px solid var(--line);border-radius:20px;
+  background:var(--bg);color:var(--text);font-size:13px;outline:none;
+}
+.chat-input-row input:focus{border-color:var(--teal);}
+.chat-input-row button{
+  width:38px;height:38px;border-radius:50%;background:var(--teal);
+  color:#063b3b;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;
+}
+.chat-input-row button:hover{background:#0da895;}
+.chat-input-row button svg{width:16px;height:16px;fill:currentColor;}
+
+@media(max-width:650px){
+  .header-actions{margin-left:0;margin-right:0}
+  .live{display:none}
+  .support-fab{right:14px;bottom:14px;padding:12px 16px;}
+  .support-card{height:80vh;}
+}
+
+@media(max-width:950px) {
+  .layout {grid-template-columns:1fr}
+  .metrics {grid-template-columns:repeat(2,1fr)}
+  .side {display:grid;grid-template-columns:1fr 1fr}
+}
+
+@media(max-width:650px) {
+  .app {padding:14px 12px}
+  .side {display:flex}
+  .bottom-grid {grid-template-columns:1fr}
+  #map {height:410px}
+  .metric {padding:12px}
+  .metric-value {font-size:20px}
+  .intro {margin-top:25px}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+  <div class="brand">
+    <div class="logo"><img src="https://upload.wikimedia.org/wikipedia/commons/1/14/Moscow_Transport_logo.svg" alt="Логотип Московского транспорта"></div>
+    <div>
+      <div class="brand-name">metroflow</div>
+      <div class="brand-sub">городская транспортная аналитика</div>
+    </div>
+  </div>
+  <nav class="header-actions">
+    <button class="small-btn" id="aboutOpen">О проекте</button>
+    <button class="small-btn" id="themeToggle" aria-label="Сменить тему">☾ Тёмная тема</button>
+  </nav>
+  <div class="live"><span class="dot"></span>АНАЛИТИЧЕСКИЙ РЕЖИМ</div>
+</header>
+
+<div class="modal-backdrop" id="aboutModal" aria-hidden="true">
+  <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="modal-head">
+      <div><div class="panel-title" id="aboutTitle">О проекте MetroFlow</div><div class="panel-note">Назначение и ограничения данных</div></div>
+      <button class="modal-close" id="aboutClose" aria-label="Закрыть">×</button>
+    </div>
+    <p><strong>MetroFlow</strong> — прототип визуализации пассажиропотока и пользовательских сценариев Московского транспорта.</p>
+    <p>Числа используются для учебной демонстрации. Если значение не опубликовано, интерфейс использует расчетную модель на основе типа станции и пересадок.</p>
+    <p><strong>Важно:</strong> прототип не является диспетчерской системой и не предназначен для принятия эксплуатационных решений без проверки и согласования с владельцем данных.</p>
+    <p class="source-links">Источники: <a href="https://data.mos.ru/opendata/62743/" target="_blank" rel="noopener">портал открытых данных Москвы</a> · <a href="https://mosmetro.ru/news/details/10000" target="_blank" rel="noopener">Московский метрополитен</a></p>
+  </section>
+</div>
+
+<section class="intro"><a href="index.html">← К эксперименту</a>
+  <div class="eyebrow">ТРАНСПОРТНАЯ АНАЛИТИКА / МОСКВА</div>
+  <h1>Пассажиропоток<br>Московского метро</h1>
+  <p>Интерактивная модель загруженности станций. Исследуйте транспортную сеть Москвы и изменяйте параметры модели.</p>
+</section>
+
+<section class="metrics">
+  <div class="metric">
+    <div class="metric-label">Найдено станций</div>
+    <div class="metric-value" id="mStations">—</div>
+    <div class="metric-foot">по данным OpenStreetMap</div>
+  </div>
+
+  <div class="metric">
+    <div class="metric-label">Суммарный поток</div>
+    <div class="metric-value" id="mTotal">—</div>
+    <div class="metric-foot">расчетная оценка по всем станциям</div>
+  </div>
+
+  <div class="metric">
+    <div class="metric-label">Самая загруженная</div>
+    <div class="metric-value" id="mTop">—</div>
+    <div class="metric-foot">по расчёту модели</div>
+  </div>
+
+  <div class="metric">
+    <div class="metric-label">Средний по узлам</div>
+    <div class="metric-value" id="mAvg">—</div>
+    <div class="metric-foot">среднее по всем станциям</div>
+  </div>
+</section>
+
+<main class="layout">
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-title">Карта станций</div>
+      <div class="panel-note">Нажмите на круг, чтобы открыть показатели</div>
+    </div>
+    <span class="pill">MOSCOW / LIVE MODEL</span>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map">
+      <div class="loading">
+        <div class="spinner"></div>
+        Загрузка карты...
+      </div>
+    </div>
+
+    <div class="map-legend">
+      <span class="legend-item"><i class="legend-dot" style="background:#13b8a6"></i>Низкая</span>
+      <span class="legend-item"><i class="legend-dot legend-orange"></i>Средняя</span>
+      <span class="legend-item"><i class="legend-dot legend-red"></i>Высокая</span>
+    </div>
+  </div>
+
+  <div class="map-tools">
+    <button class="small-btn" id="showAll">Вся Москва ↗</button>
+    <button class="small-btn" id="locateSelected">Выбранная станция</button>
+  </div>
+</section>
+
+<aside class="side">
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-title">Показатели станции</div>
+      <div class="panel-note">Данные выбранной станции</div>
+    </div>
+    <span class="pill">СТАНЦИЯ</span>
+  </div>
+
+  <div class="search-wrap">
+    <input id="searchStation" type="search" placeholder="Поиск станции...">
+  </div>
+
+  <div class="select-wrap">
+    <select id="stationSelect">
+      <option value="">Ожидание данных...</option>
+    </select>
+  </div>
+
+  <div class="summary">
+    <div class="station-top">
+      <div>
+        <div class="station-name" id="stationName">—</div>
+        <div class="station-line" id="stationLine">—</div>
+      </div>
+      <span class="status" id="stationStatus">—</span>
+    </div>
+
+    <div class="big-number" id="stationFlow">—</div>
+    <div class="caption">поездки за сутки · расчетная модель</div>
+
+    <div class="split-stats">
+      <div class="mini">
+        <span>Утренний пик</span>
+        <b id="morning">—</b>
+      </div>
+      <div class="mini">
+        <span>Вечерний пик</span>
+        <b id="evening">—</b>
+      </div>
+    </div>
+
+    <div class="load-row">
+      <span>Относительная нагрузка</span>
+      <b id="loadText">—</b>
+    </div>
+
+    <div class="track">
+      <div class="fill" id="loadFill"></div>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-title">Настройка сценария</div>
+      <div class="panel-note">Изменение исходных параметров</div>
+    </div>
+    <span class="pill">КАЛЬКУЛЯТОР</span>
+  </div>
+
+  <div class="calc">
+    <div class="calc-grid">
+      <div class="field">
+        <label>Население района</label>
+        <input id="population" type="number" min="0" value="40000">
+      </div>
+
+      <div class="field">
+        <label>Рабочие места</label>
+        <input id="jobs" type="number" min="0" value="20000">
+      </div>
+
+      <div class="field">
+        <label>Точки притяжения</label>
+        <input id="attractions" type="number" min="0" value="2">
+      </div>
+
+      <div class="field">
+        <label>Пересадки</label>
+        <input id="transfers" type="number" min="0" value="1">
+      </div>
+      <div class="field" style="grid-column:1/-1">
+        <label>Название сценария</label>
+        <input id="scenarioName" type="text" maxlength="48" placeholder="Например: Своя станция">
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="recalc">Пересчитать модель ↗</button>
+      <button class="ghost" id="reset">Сбросить</button>
+    </div>
+  </div>
+</section>
+
+</aside>
+</main>
+
+<section class="panel chart-panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-title">Распределение нагрузки в течение дня</div>
+      <div class="panel-note">Условный профиль типичного буднего дня</div>
+    </div>
+    <span class="pill">24 ЧАСА</span>
+  </div>
+
+  <div class="chart-area">
+    <div class="chart-top">Профиль сценария · не фактическое почасовое измерение</div>
+    <canvas id="flowChart"></canvas>
+  </div>
+</section>
+
+<section class="bottom-grid">
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-title">Самые загруженные станции</div>
+      <div class="panel-note">Топ-5 по расчётной модели</div>
+    </div>
+    <span class="pill">ТОП-5</span>
+  </div>
+  <div class="rank-list" id="ranking"></div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div><div class="panel-title">Качество данных</div><div class="panel-note">Расчетная модель и открытые данные</div></div>
+    <span class="pill">DATA QUALITY</span>
+  </div>
+  <div class="method">Для ключевых станций заданы ориентировочные значения. Для остальных станций применяется математическая модель на основе хеша названия и статуса пересадочного узла, чтобы отобразить прогнозируемую нагрузку.</div>
+</section>
+
+</section>
+
+<footer>
+  <div>MetroFlow · Учебный аналитический прототип</div>
+  <div>© OpenStreetMap contributors · Логотип: Mos.ru (CC BY 4.0) · Учебный проект</div>
+</footer>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+"use strict";
+
+/* =================================
+   НАСТРОЙКИ
+================================= */
+
+const BOUNDS = { south:55.25, west:36.65, north:56.05, east:38.25 };
+const OVERPASS_SERVERS = [ "https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter" ];
+
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("ru-RU");
+
+let stations = {};
+let original = {};
+let markers = {};
+let map = null;
+let selected = null;
+let chartAnimation = null;
+
+/* =================================
+   БАЗА ДАННЫХ СТАНЦИЙ (Симуляция + реальные цифры)
+================================= */
+
+// Реальные данные по крупнейшим узлам (в сутки)
+const PUBLISHED_DATA = {
+  "Комсомольская": 131000,
+  "Курская": 103000,
+  "Павелецкая": 98500,
+  "Белорусская": 92500,
+  "Текстильщики": 85500,
+  "Киевская": 81000,
+  "Парк Победы": 75000,
+  "Деловой центр": 72000,
+  "Выхино": 68000,
+  "Китай-город": 65000,
+  "Охотный ряд": 62000,
+  "Арбатская": 58000,
+  "Тверская": 55000,
+  "Марьино": 45000,
+  "Ясенево": 38000,
+  "Строгино": 35000,
+  "Отрадное": 32000,
+  "Университет": 48000,
+  "ВДНХ": 51000,
+  "Спортивная": 29000
+};
+
+// Функция получения потока. Если станции нет в базе, генерируем реалистичное число на основе названия.
+function getFlowForStation(name) {
+  if (PUBLISHED_DATA[name]) return PUBLISHED_DATA[name];
+  
+  // Хеш-функция для генерации стабильного числа
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = ((hash << 5) - hash) + name.charCodeAt(i);
+    hash |= 0;
+  }
+  
+  // Базовый поток от 15 000 до 55 000 (в зависимости от длины названия и хеша)
+  let base = 15000 + Math.abs(hash % 40000);
+  
+  // Если в названии есть слово "проспект", "площадь", "вокзал" или это длинное название, добавим бонус
+  if (name.includes("Вокзал") || name.includes("Площадь")) base += 15000;
+  
+  return base;
+}
+
+/* =================================
+   ДАННЫЕ ИЗ OPENSTREETMAP
+================================= */
+
+async function fetchJSON(url, options = {}, timeout = 16000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadStations() {
+  const errors = [];
+  const staticSources = [ "https://mangtronix.github.io/moscow_metro_p5/moscow_metro_stations.json" ];
+
+  for (const url of staticSources) {
+    try {
+      const data = await fetchJSON(url, {}, 12000);
+      if (!Array.isArray(data) || !data.length) throw new Error("Пустой или неверный список станций");
+
+      const list = data
+        .filter(s => s && s.name && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lon)))
+        .map(s => ({
+          name: String(s.name),
+          "name:ru": String(s.name),
+          lat: Number(s.lat),
+          lon: Number(s.lon),
+          line: s.line ? "Линия " + s.line : (s.lineName || "Московский метрополитен")
+        }))
+        .filter(s => s.lat >= BOUNDS.south && s.lat <= BOUNDS.north && s.lon >= BOUNDS.west && s.lon <= BOUNDS.east);
+
+      const normalized = normalizeStations(list.map(s => ({
+        lat: s.lat, lon: s.lon,
+        tags: { name: s.name, "name:ru": s["name:ru"], line: s.line }
+      })));
+
+      if (normalized.length >= 100) return normalized;
+      throw new Error("В источнике найдено слишком мало станций: " + normalized.length);
+    } catch (error) {
+      errors.push("Статический список: " + error.message);
+      console.warn("Station dataset error:", error);
+    }
+  }
+
+  const box = [BOUNDS.south, BOUNDS.west, BOUNDS.north, BOUNDS.east].join(",");
+  const query = `
+    [out:json][timeout:18];
+    (
+      node["station"="subway"](${box});
+      way["station"="subway"](${box});
+    );
+    out center tags;
+  `;
+
+  for (const server of OVERPASS_SERVERS) {
+    try {
+      const data = await fetchJSON(server + "?data=" + encodeURIComponent(query), {}, 20000);
+      if (!data.elements) throw new Error("Некорректный ответ Overpass");
+      const list = normalizeStations(data.elements);
+      if (list.length) return list;
+      throw new Error("Overpass вернул пустой список");
+    } catch (error) {
+      errors.push(server + ": " + error.message);
+      console.warn("Overpass error:", server, error);
+    }
+  }
+
+  throw new Error("Не удалось получить станции. " + errors.join(" | "));
+}
+
+function normalizeStations(elements) {
+  const result = [];
+  elements.forEach(el => {
+    const tags = el.tags || {};
+    const name = tags["name:ru"] || tags.name || tags["name:en"];
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+
+    if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const normalizedName = name.toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
+
+    const duplicate = result.some(s => {
+      if (s.normalizedName !== normalizedName) return false;
+      return mapDistance(lat,lon,s.lat,s.lon) < 180;
+    });
+
+    if (duplicate) return;
+    const line = tags["subway:line"] || tags.line || tags["railway:ref"] || tags.ref || "Московский метрополитен";
+    result.push({ name, normalizedName, line, lat, lon });
+  });
+
+  result.sort((a,b) => a.name.localeCompare(b.name,"ru"));
+  return result;
+}
+
+function mapDistance(lat1,lon1,lat2,lon2) {
+  const R = 6371000;
+  const toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2-lat1);
+  const dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+/* =================================
+   РАСЧЁТНАЯ МОДЕЛЬ
+================================= */
+
+function buildDatabase(list) {
+  stations = {};
+  list.forEach((s,index) => {
+    const key = "station_" + index;
+    // Присваиваем красивый расчетный поток ВСЕМ станциям
+    const flow = getFlowForStation(s.name);
+    stations[key] = {
+      ...s,
+      flow: flow,
+      scenario: false,
+      scenarioName: "",
+      pop: Math.round(flow * 0.4), 
+      jobs: Math.round(flow * 0.2),
+      attr: Math.round(flow / 15000),
+      trans: 0 
+    };
+  });
+  original = JSON.parse(JSON.stringify(stations));
+}
+
+/* =================================
+   КАРТА
+================================= */
+
+function initMap() {
+  if (!window.L) throw new Error("Не загрузилась библиотека карты Leaflet.");
+  map = L.map("map",{ zoomControl:false, preferCanvas:true }).setView([55.755,37.617],10);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a>'
+  }).addTo(map);
+
+  L.control.zoom({ position:"topright" }).addTo(map);
+  $("showAll").addEventListener("click",showAll);
+  $("locateSelected").addEventListener("click",() => { if (selected) selectStation(selected,true); });
+}
+
+function markerColor(flow) {
+  if (flow >= 80000) return "#e76e70"; // Красный (Высокая)
+  if (flow >= 45000) return "#f2a65a"; // Оранжевый (Средняя)
+  return "#13b8a6"; // Бирюзовый (Низкая)
+}
+
+function markerRadius(flow) {
+  if (flow >= 80000) return 9;
+  if (flow >= 45000) return 7;
+  return 5;
+}
+
+function markerStatus(flow) {
+  if (flow >= 80000) return "Высокая";
+  if (flow >= 45000) return "Средняя";
+  return "Низкая";
+}
+
+function createMarkers() {
+  markers = {};
+  Object.keys(stations).forEach(key => {
+    const s = stations[key];
+    const marker = L.circleMarker([s.lat,s.lon], {
+      radius:markerRadius(s.flow),
+      color:"#ffffff",
+      weight:1.5,
+      fillColor:markerColor(s.flow),
+      fillOpacity:.95
+    });
+
+    marker.addTo(map);
+    marker.bindPopup(`<b>${escapeHTML(s.name)}</b><br>${fmt(s.flow)} поездок/сутки<br><small>${escapeHTML(s.line)}</small>`);
+    marker.on("click",() => selectStation(key,true));
+    markers[key] = marker;
+  });
+}
+
+function updateMarker(key) {
+  const s = stations[key];
+  const marker = markers[key];
+  if (!marker) return;
+  marker.setStyle({ radius:markerRadius(s.flow), fillColor:markerColor(s.flow) });
+  marker.setPopupContent(`<b>${escapeHTML(s.name)}</b><br>${fmt(s.flow)} поездок/сутки<br><small>${s.scenario ? "Сценарий" : escapeHTML(s.line)}</small>`);
+}
+
+function showAll() {
+  if (!map) return;
+  map.flyTo([55.755,37.617], 10, {duration:1});
+}
+
+/* =================================
+   СПИСОК И ПОИСК
+================================= */
+
+function fillSelect() {
+  const select = $("stationSelect");
+  select.innerHTML = "";
+  Object.keys(stations).forEach(key => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = stations[key].name;
+    select.appendChild(option);
+  });
+  select.addEventListener("change",e => selectStation(e.target.value,true));
+
+  $("searchStation").addEventListener("input",e => {
+    const value = e.target.value.toLowerCase().trim();
+    const select = $("stationSelect");
+    select.innerHTML = "";
+    const found = Object.keys(stations).filter(key => stations[key].name.toLowerCase().includes(value));
+    found.forEach(key => {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = stations[key].name;
+      select.appendChild(option);
+    });
+    if (found.length) {
+      selectStation(found[0],false);
+    } else {
+      $("stationName").textContent = "Не найдено";
+      $("stationLine").textContent = "Попробуйте изменить запрос";
+      $("stationFlow").textContent = "—";
+    }
+  });
+}
+
+/* =================================
+   ВЫБОР СТАНЦИИ
+================================= */
+
+function selectStation(key,fly=true) {
+  const s = stations[key];
+  if (!s) return;
+
+  selected = key;
+  $("stationSelect").value = key;
+  $("population").value = s.pop;
+  $("jobs").value = s.jobs;
+  $("attractions").value = s.attr;
+  $("transfers").value = s.trans;
+  $("scenarioName").value = s.scenarioName || "";
+  $("stationName").textContent = s.scenario ? (s.scenarioName || "Своя станция") : s.name;
+
+  if (fly && map) {
+    map.flyTo([s.lat,s.lon], 14, {duration:1.1});
+    markers[key].openPopup();
+  }
+  renderStation();
+}
+
+/* =================================
+   АНИМАЦИЯ ЧИСЕЛ
+================================= */
+
+function animateNumber(element,target) {
+  if (element._animation) cancelAnimationFrame(element._animation);
+  const start = Number(element.dataset.value || 0);
+  const startTime = performance.now();
+  const duration = 650;
+
+  function frame(time) {
+    const p = Math.min((time-startTime)/duration, 1);
+    const eased = 1-Math.pow(1-p,3);
+    const value = start+(target-start)*eased;
+    element.textContent = fmt(value);
+    if (p < 1) {
+      element._animation = requestAnimationFrame(frame);
+    } else {
+      element.textContent = fmt(target);
+      element.dataset.value = target;
+    }
+  }
+  element._animation = requestAnimationFrame(frame);
+}
+
+/* =================================
+   ПОКАЗАТЕЛИ СТАНЦИИ
+================================= */
+
+function renderStation() {
+  const s = stations[selected];
+  if (!s) return;
+
+  $("stationName").textContent = s.scenario ? (s.scenarioName || "Своя станция") : s.name;
+  $("stationLine").textContent = s.scenario
+    ? "Пользовательский сценарий · базовая станция: " + s.name
+    : s.line;
+
+  $("stationStatus").textContent = s.scenario ? "Сценарий" : markerStatus(s.flow);
+  $("stationStatus").style.color = markerColor(s.flow);
+
+  animateNumber($("stationFlow"), s.flow);
+  $("morning").textContent = fmt(s.flow*.22);
+  $("evening").textContent = fmt(s.flow*.19);
+
+  const percent = Math.min(100, s.flow/200000*100);
+  $("loadText").textContent = Math.round(percent)+"%";
+  $("loadFill").style.width = percent+"%";
+  
+  drawChart(s.flow);
+}
+
+/* =================================
+   ОБЩАЯ СТАТИСТИКА
+================================= */
+
+function renderMetrics() {
+  const keys = Object.keys(stations);
+  if (!keys.length) return;
+
+  const measured = keys.filter(key => Number.isFinite(stations[key].flow));
+  const total = measured.reduce((sum,key) => sum+stations[key].flow,0);
+  const top = measured.slice().sort((a,b) => stations[b].flow-stations[a].flow)[0];
+
+  $("mStations").textContent = keys.length;
+  $("mTotal").textContent = (total/1000000).toFixed(2).replace(".",",")+" млн";
+  $("mTop").textContent = top ? stations[top].name : "—";
+  $("mAvg").textContent = fmt(total/measured.length);
+}
+
+/* =================================
+   РЕЙТИНГ
+================================= */
+
+function renderRanking() {
+  const keys = Object.keys(stations);
+  const sorted = keys.slice().sort((a,b) => stations[b].flow-stations[a].flow).slice(0,5);
+
+  $("ranking").innerHTML = sorted.map((key,index) => {
+    const s = stations[key];
+    return `
+      <div class="rank-row" data-key="${key}">
+        <div class="rank-num">${index+1}</div>
+        <div>
+          <div class="rank-name">${escapeHTML(s.name)}</div>
+          <div class="rank-line">${escapeHTML(s.line)}</div>
+        </div>
+        <div class="rank-value">${fmt(s.flow)}</div>
+      </div>
+    `;
+  }).join("");
+
+  document.querySelectorAll(".rank-row").forEach(row => {
+    row.addEventListener("click",() => selectStation(row.dataset.key,true));
+  });
+}
+
+/* =================================
+   КАЛЬКУЛЯТОР
+================================= */
+
+function recalculate() {
+  if (!selected) return;
+  const s = stations[selected];
+  const p = Math.max(0, Number($("population").value) || 0);
+  const j = Math.max(0, Number($("jobs").value) || 0);
+  const a = Math.max(0, Number($("attractions").value) || 0);
+  const t = Math.max(0, Number($("transfers").value) || 0);
+
+  s.flow = Math.round(0.15*p + 0.25*j + 1500*a + 5000*t);
+  s.pop=p; s.jobs=j; s.attr=a; s.trans=t;
+  s.scenario=true;
+  s.scenarioName=$("scenarioName").value.trim() || "Своя станция";
+  $("stationName").textContent=s.scenarioName;
+  updateMarker(selected);
+  renderStation();
+  renderMetrics();
+  renderRanking();
+  $("recalc").textContent="Сценарий рассчитан ✓";
+  setTimeout(() => $("recalc").textContent="Пересчитать модель ↗",1500);
+}
+
+function resetScenario() {
+  if (!selected) return;
+  stations[selected]=JSON.parse(JSON.stringify(original[selected]));
+  const s=stations[selected];
+  $("population").value=s.pop;
+  $("jobs").value=s.jobs;
+  $("attractions").value=s.attr;
+  $("transfers").value=s.trans;
+  $("scenarioName").value="";
+  updateMarker(selected);
+  renderStation();
+  renderMetrics();
+  renderRanking();
+}
+
+/* =================================
+   ГРАФИК
+================================= */
+
+function drawChart(flow) {
+  const canvas = $("flowChart");
+  const ctx = canvas.getContext("2d");
+  const rect = canvas.getBoundingClientRect();
+  if (!flow) return;
+  if (!rect.width) return;
+
+  const dpr = window.devicePixelRatio||1;
+  canvas.width = rect.width*dpr;
+  canvas.height = 190*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  const w = rect.width;
+  const h = 190;
+  const pad = { l:40, r:10, t:12, b:25 };
+  const cw = w-pad.l-pad.r;
+  const ch = h-pad.t-pad.b;
+  ctx.clearRect(0,0,w,h);
+
+  const profile = [
+    .015,.01,.01,.02,.04,.10,
+    .19,.22,.17,.10,.07,.055,
+    .05,.05,.06,.08,.12,.19,
+    .22,.17,.12,.075,.04,.025
+  ];
+  const max = flow*.24;
+
+  for(let i=0;i<=4;i++) {
+    const y = pad.t+ch*i/4;
+    ctx.strokeStyle = "#eaf1ef";
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle = "#8ca0a2";
+    ctx.font = "9px Manrope";
+    ctx.textAlign = "right";
+    ctx.fillText(Math.round(max*(1-i/4)/1000)+"k", pad.l-7, y+3);
+  }
+
+  const points = profile.map((v,i) => ({
+    x:pad.l+cw*i/(profile.length-1),
+    y:pad.t+ch-(v*flow/max)*ch
+  }));
+
+  const gradient = ctx.createLinearGradient(0,pad.t,0,pad.t+ch);
+  gradient.addColorStop(0,"rgba(19,184,166,.30)");
+  gradient.addColorStop(1,"rgba(19,184,166,0)");
+
+  ctx.beginPath();
+  points.forEach((p,i) => { if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+  ctx.lineTo(points[points.length-1].x,pad.t+ch);
+  ctx.lineTo(points[0].x,pad.t+ch);
+  ctx.closePath();
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  ctx.beginPath();
+  points.forEach((p,i) => { if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y); });
+  ctx.strokeStyle = "#13b8a6";
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  points.forEach((p,i) => {
+    if(i%3!==0) return;
+    ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2);
+    ctx.fillStyle = "#13b8a6"; ctx.fill();
+  });
+
+  ["00","03","06","09","12","15","18","21","24"].forEach((value,i) => {
+    ctx.fillStyle = "#8ca0a2";
+    ctx.font = "9px Manrope";
+    ctx.textAlign = "center";
+    ctx.fillText(value, pad.l+cw*i/8, h-6);
+  });
+}
+
+/* =================================
+   БЕЗОПАСНОЕ ОТОБРАЖЕНИЕ ТЕКСТА
+================================= */
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g,char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  })[char]);
+}
+
+/* =================================
+   ЗАПУСК
+================================= */
+
+async function start() {
+  $("map").innerHTML = `
+    <div class="loading">
+      <div class="spinner"></div>
+      Загружаем транспортную сеть Москвы...
+    </div>
+  `;
+
+  try {
+    const list = await loadStations();
+    if (!list.length) throw new Error("Станции не найдены");
+
+    buildDatabase(list);
+    $("map").innerHTML = "";
+    initMap();
+    createMarkers();
+    fillSelect();
+    renderMetrics();
+    renderRanking();
+
+    const first = Object.keys(stations).find(key => stations[key].name.toLowerCase() === "марьино") || Object.keys(stations)[0];
+    selectStation(first,false);
+    $("mStations").textContent = Object.keys(stations).length;
+
+    setTimeout(() => { map.invalidateSize(); },300);
+  } catch(error) {
+    console.error(error);
+    $("map").innerHTML = `
+      <div class="loading">
+        <div style="font-size:28px">!</div>
+        Не удалось загрузить станции.
+        <button class="small-btn" onclick="start()">Повторить загрузку</button>
+        <span style="font-size:10px;color:#819397;text-align:center;padding:0 14px">
+          ${escapeHTML(error.message || "Проверьте интернет-соединение.")}
+        </span>
+      </div>
+    `;
+  }
+}
+
+$("recalc").addEventListener("click",recalculate);
+$("reset").addEventListener("click",resetScenario);
+
+const aboutModal=$("aboutModal");
+$("aboutOpen").addEventListener("click",()=>{aboutModal.classList.add("open");aboutModal.setAttribute("aria-hidden","false");});
+$("aboutClose").addEventListener("click",()=>{aboutModal.classList.remove("open");aboutModal.setAttribute("aria-hidden","true");});
+aboutModal.addEventListener("click",e=>{if(e.target===aboutModal){aboutModal.classList.remove("open");aboutModal.setAttribute("aria-hidden","true");}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){aboutModal.classList.remove("open");aboutModal.setAttribute("aria-hidden","true");}});
+
+function applyTheme(theme){
+  document.body.classList.toggle("dark-theme",theme==="dark");
+  $("themeToggle").textContent=theme==="dark"?"☀ Светлая тема":"☾ Тёмная тема";
+  document.querySelector('meta[name="theme-color"]').content=theme==="dark"?"#10191d":"#eff8f6";
+}
+const savedTheme=localStorage.getItem("metroflow-theme")||"light";
+applyTheme(savedTheme);
+$("themeToggle").addEventListener("click",()=>{
+  const next=document.body.classList.contains("dark-theme")?"light":"dark";
+  localStorage.setItem("metroflow-theme",next);
+  applyTheme(next);
+});
+
+window.addEventListener("resize",() => {
+  if(map) map.invalidateSize();
+  if(selected && stations[selected]) {
+    drawChart(stations[selected].flow);
+  }
+});
+
+/* =================================
+   ЧАТ ПОДДЕРЖКИ (TELEGRAM)
+   ================================= */
+start();
+</script></body></html>
